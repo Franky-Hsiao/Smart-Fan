@@ -47,7 +47,11 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-uint32_t test_counter = 0;
+volatile uint8_t btn_pressed_flag = 0;
+uint8_t fan_enabled = 0;
+
+uint32_t last_btn_tick = 0;
+
 char msg[64];
 /* USER CODE END PV */
 
@@ -102,15 +106,16 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+	  if(btn_pressed_flag){
+		  btn_pressed_flag = 0;
+		  fan_enabled = !fan_enabled;
 
-	  test_counter++;
+		  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, fan_enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);
+		  HAL_GPIO_WritePin(FAN_RELAY_GPIO_Port, FAN_RELAY_Pin, fan_enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
-	  snprintf(msg, sizeof(msg), "Hello STM32! count=%lu\r\n", (unsigned long)test_counter);
-
-	  HAL_Delay(500);
-
-	  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 1000);
+		  snprintf(msg, sizeof(msg),"Fan Mode: %s\r\n", fan_enabled ? "ON " : "OFF");
+		  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 100);
+	  }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -165,7 +170,16 @@ void SystemClock_Config(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
+	if(GPIO_Pin == FAN_BTN_Pin){
+		uint32_t time_now = HAL_GetTick();
 
+		if(time_now - last_btn_tick >= 200){
+			last_btn_tick = time_now;
+			btn_pressed_flag = 1;
+		}
+	}
+}
 /* USER CODE END 4 */
 
 /**
