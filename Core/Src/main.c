@@ -36,7 +36,10 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define TEMP_MIN_C 24.0f
+#define TEMP_MAX_C 31.0f
+#define DUTY_MIN_PCT 20U
+#define DUTY_MAX_PCT 100U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -49,6 +52,7 @@
 /* USER CODE BEGIN PV */
 volatile uint8_t btn_pressed_flag = 0;
 uint8_t fan_enabled = 0;
+uint8_t fan_duty = 0;
 
 uint32_t last_btn_tick = 0;
 uint32_t adc_raw_avg = 0;
@@ -64,6 +68,8 @@ float temp_c = 0.0f;
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 static void Read_TMP36_TempC(void);
+static uint8_t Calc_Fan_Duty(float temp);
+static void Set_Fan_PWM_Duty(uint8_t duty_percent);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -104,7 +110,7 @@ int main(void)
   MX_ADC1_Init();
   MX_TIM4_Init();
   /* USER CODE BEGIN 2 */
-
+  HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -120,6 +126,15 @@ int main(void)
 
 		  snprintf(msg, sizeof(msg),"Fan Mode: %s\r\n", fan_enabled ? "ON " : "OFF");
 		  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 100);
+
+		  if(fan_enabled == 1){
+			  fan_duty = Calc_Fan_Duty(temp_c);
+			  Set_Fan_PWM_Duty(fan_duty);
+		  }
+		  else{
+			  fan_duty = 0;
+			  Set_Fan_PWM_Duty(0);
+		  }
 	  }
 	  if (HAL_GetTick() - last_temp_tick >= 500){
 		  last_temp_tick = HAL_GetTick();
@@ -132,7 +147,13 @@ int main(void)
 			  temp_x10 = -temp_x10;
 		  }
 
-		  snprintf(msg, sizeof(msg),"ADC: %lu | Temp: %s%ld.%ld C\r\n", adc_raw_avg, sign, temp_x10 / 10, temp_x10 % 10);
+		  if(fan_enabled == 1){
+			  fan_duty = Calc_Fan_Duty(temp_c);
+			  Set_Fan_PWM_Duty(fan_duty);
+		  }
+
+		  snprintf(msg, sizeof(msg),"ADC: %lu | Temp: %s%ld.%ld C | Fan: %s | Duty: %u%%\r\n",
+				  adc_raw_avg, sign, temp_x10 / 10, temp_x10 % 10, fan_enabled == 1 ? "ON" : "OFF", fan_duty);
 		  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 100);
 	  }
     /* USER CODE END WHILE */
@@ -218,6 +239,22 @@ static void Read_TMP36_TempC(void){
 	adc_raw_avg = sum / samples;
 	voltage = (float)adc_raw_avg * 3.3f / 4095.0f;
 	temp_c = (voltage - 0.5f) * 100.0f;
+}
+static uint8_t Calc_Fan_Duty(float temp){
+	if(temp <= TEMP_MIN_C)return DUTY_MIN_PCT;
+	if(temp >= TEMP_MAX_C)return DUTY_MAX_PCT;
+
+	float ratio = (temp - TEMP_MIN_C) / (TEMP_MAX_C - TEMP_MIN_C);
+	uint8_t duty = DUTY_MIN_PCT + ratio * (DUTY_MAX_PCT - DUTY_MIN_PCT);
+
+	return duty;
+}
+static void Set_Fan_PWM_Duty(uint8_t duty_percent){
+	if (duty_percent > 100U)duty_percent = 100U;
+
+	uint32_t ccr = duty_percent * (__HAL_TIM_GET_AUTORELOAD(&htim4) + 1U) / 100;
+
+	__HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_1, ccr);
 }
 /* USER CODE END 4 */
 
