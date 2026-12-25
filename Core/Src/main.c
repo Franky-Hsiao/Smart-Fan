@@ -51,14 +51,19 @@ volatile uint8_t btn_pressed_flag = 0;
 uint8_t fan_enabled = 0;
 
 uint32_t last_btn_tick = 0;
+uint32_t adc_raw_avg = 0;
+uint32_t last_temp_tick = 0;
 
 char msg[64];
+
+float temp_c = 0.0f;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-
+static void Read_TMP36_TempC(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -114,6 +119,20 @@ int main(void)
 		  HAL_GPIO_WritePin(FAN_RELAY_GPIO_Port, FAN_RELAY_Pin, fan_enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
 		  snprintf(msg, sizeof(msg),"Fan Mode: %s\r\n", fan_enabled ? "ON " : "OFF");
+		  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 100);
+	  }
+	  if (HAL_GetTick() - last_temp_tick >= 500){
+		  last_temp_tick = HAL_GetTick();
+
+		  Read_TMP36_TempC();
+
+		  int32_t temp_x10 = (int32_t)(temp_c * 10.0f);
+		  const char *sign = (temp_x10 < 0) ? "-" : "";
+		  if (temp_x10 < 0) {
+			  temp_x10 = -temp_x10;
+		  }
+
+		  snprintf(msg, sizeof(msg),"ADC: %lu | Temp: %s%ld.%ld C\r\n", adc_raw_avg, sign, temp_x10 / 10, temp_x10 % 10);
 		  HAL_UART_Transmit(&huart2, (uint8_t *)msg, strlen(msg), 100);
 	  }
     /* USER CODE END WHILE */
@@ -179,6 +198,26 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
 			btn_pressed_flag = 1;
 		}
 	}
+}
+static void Read_TMP36_TempC(void){
+	uint8_t samples = 16;
+	uint32_t sum = 0;
+	float voltage;
+
+	for(uint8_t i = 0 ; i < samples ; i++){
+		HAL_ADC_Start(&hadc1);
+
+		if (HAL_ADC_PollForConversion(&hadc1, 10) == HAL_OK)
+		{
+			sum += HAL_ADC_GetValue(&hadc1);
+		}
+
+		HAL_ADC_Stop(&hadc1);
+	}
+
+	adc_raw_avg = sum / samples;
+	voltage = (float)adc_raw_avg * 3.3f / 4095.0f;
+	temp_c = (voltage - 0.5f) * 100.0f;
 }
 /* USER CODE END 4 */
 
