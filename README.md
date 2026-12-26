@@ -4,6 +4,7 @@
 
 ## 畫面展示
 
+https://github.com/user-attachments/assets/aaef806d-6e76-4abb-8e86-815c48083939
 
 ---
 
